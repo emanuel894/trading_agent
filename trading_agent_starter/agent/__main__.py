@@ -31,10 +31,19 @@ def main():
             p.add_argument("--start", required=True, help="Inclusive ISO timestamp with timezone")
             p.add_argument("--end", required=True, help="Exclusive ISO timestamp with timezone")
             p.add_argument("--as-of", default=None, help="Decision cutoff; defaults to current UTC time")
+    shadow = sub.add_parser("shadow-fixture", help="Exercise synthetic risk and ledger restart")
+    shadow.add_argument("--output", required=True)
+    shadow.add_argument("--phase", choices=("initial", "restart"), required=True)
     args = parser.parse_args()
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     output = Path(args.output or f"runs/{args.command}_{stamp}")
     try:
+        if args.command == "shadow-fixture":
+            from .offline_shadow import run_fixture
+
+            print(json.dumps(run_fixture(output, args.phase), allow_nan=False))
+            return 0
+
         if args.command == "alpaca-history":
             from .alpaca_history import run_history
             from .market_data import HistoryRequest
