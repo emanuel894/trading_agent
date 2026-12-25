@@ -38,10 +38,19 @@ def main():
     lifecycle.add_argument("--output", required=True)
     lifecycle.add_argument("--phase", choices=("initial", "buy-fills", "buy-terminal",
                                                 "sell-fills", "flat-unresolved"), required=True)
+    demo_risk = sub.add_parser("public-synthetic-risk-demo", help="Fixed invented risk and measurement demo; no broker")
+    demo_risk.add_argument("--output", required=True)
+    demo_risk.add_argument("--mode", choices=("baseline","stale","halt"), required=True)
     args = parser.parse_args()
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     output = Path(args.output or f"runs/{args.command}_{stamp}")
     try:
+        if args.command == "public-synthetic-risk-demo":
+            from .public_synthetic_risk_demo import run
+            result=run(output,args.mode)
+            print(json.dumps(result,sort_keys=True,allow_nan=False))
+            return 0 if result['measurement']['status']=='PROJECTED' else 2
+
         if args.command == "paper-lifecycle-fixture":
             from .paper_lifecycle_fixture import run_fixture
 

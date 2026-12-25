@@ -14,6 +14,8 @@ IDS=('ZETA-FX','KITE-FX','VELA-FX')
 METHODS={'M':'POSITIVE_MOMENTUM','R':'POSITIVE_REVERSAL','CASH':'CASH_BASELINE'}
 BASE='c52a43e66251762b57c1ef5243e79e005d0d61f5'
 FIXTURE_HASH='bdb5b66dca0054edd7270b1e315c7f0e58def9c755b72e8c62bb8dc6a5f222c4'
+PUBLIC_DEMO_BASE='a35d7e6ab4f05ae030fd324238df9e2cf86ca435'
+PUBLIC_DEMO_FIXTURE_HASH='8715d912b679164dd02e035e8befb9d2c31e9d540c8f7c2606ef681ca09e7280'
 STATS={k:None for k in c._STATS_KEYS}
 OPS=(('OP1',25,0,1,2),('OP2',65,3,4,5),('OP3',105,6,7,8))
 MARKS=(10,20,40,50,60,80,90,100,120)
@@ -38,12 +40,15 @@ class FrozenTechnical:
     @property
     def sha256(self): return sha256(self.canonical_bytes).hexdigest()
 
+def _public_demo(reg):
+    return (reg['base_commit'],reg['fixture_input_sha256'])==(PUBLIC_DEMO_BASE,PUBLIC_DEMO_FIXTURE_HASH)
+
 def freeze(reg):
     obj(reg,{'schema','comparison_kind','base_commit','study_id','fixture_input_sha256',
              'measurement_basis','initial_equity','initial_mark_utc_ns','decision_roster',
              'valuation_grid','arms','statistics','currency','unit','cost_census_schema'},'TECH_REG_SCHEMA')
     require(reg['schema']==SCHEMA and reg['comparison_kind']=='TECHNICAL_M_R_CASH'
-            and reg['base_commit']==BASE and reg['fixture_input_sha256']==FIXTURE_HASH
+            and (reg['base_commit'],reg['fixture_input_sha256']) in ((BASE,FIXTURE_HASH),(PUBLIC_DEMO_BASE,PUBLIC_DEMO_FIXTURE_HASH))
             and ident(reg['study_id']) and reg['measurement_basis']==c.BASIS,'TECH_REG_VERSION')
     require(units(reg['initial_equity'],'INITIAL_EQUITY')==INITIAL and
             type(reg['initial_mark_utc_ns']) is int and reg['initial_mark_utc_ns']==0,'TECH_INITIAL')
@@ -59,7 +64,7 @@ def freeze(reg):
         require(a['label']==label and a['method_semantics']==METHODS[label] and ident(a['version']),'TECH_METHOD_ID')
         require(all(dig(a[k]) for k in c._ARM_KEYS-{'label','version'}),'TECH_METHOD_PIN')
     require(reg['statistics']==STATS and reg['currency']==CURRENCY and reg['unit']==UNIT
-            and reg['cost_census_schema']=='independent_effect_allocation_census_v1','TECH_STATISTICS_OR_UNIT')
+            and reg['cost_census_schema']==('public_same_process_toy_census_v1' if _public_demo(reg) else 'independent_effect_allocation_census_v1'),'TECH_STATISTICS_OR_UNIT')
     return FrozenTechnical(c.canonical(reg))
 
 def registry(frozen):
@@ -184,7 +189,7 @@ def cost_project(roster,postings,expected,reg,arm,g,previous,mark,cut,global_ids
     bind(roster,reg,arm);bound_money(roster)
     require(roster['grid_id']==g and type(roster['interval_start']) is int and type(roster['interval_end']) is int and
             roster['interval_start']==previous and roster['interval_end']==mark and
-            roster['cost_scope_sha256']==arm['cost_scope_sha256'] and roster['proof_role']=='INDEPENDENT_EXPECTED_CENSUS','COST_ROSTER_BINDING')
+            roster['cost_scope_sha256']==arm['cost_scope_sha256'] and roster['proof_role']==('SAME_PROCESS_PREDECLARED_TOY_CENSUS' if _public_demo(reg) else 'INDEPENDENT_EXPECTED_CENSUS'),'COST_ROSTER_BINDING')
     require(type(roster['expected_keys']) is list and all(dig(k) for k in roster['expected_keys']) and
             len(set(roster['expected_keys']))==len(roster['expected_keys']),'EXPECTED_COST_KEYS')
     keys=set(roster['expected_keys']);require(keys<=set(expected),'UNEXPECTED_COST_CENSUS_KEY')
@@ -348,7 +353,8 @@ def project_technical_v1(frozen,supplied_decision_records,supplied_effect_record
                 require(clock(upper) and mark<=upper<cut and ident(edition),'MARK_CUTOFF')
                 require(effect_receipt_frontier<=upper,'EFFECT_AFTER_MARK_FRONTIER')
                 require(all(x is not None and units(x,'MARK_PRICE')>0 for x in v['marks'].values()),'MARK_PRICE')
-                require(v['reference_role']=='REFERENCE_ORIGINAL_EFFECTS' and v['net_role']=='INDEPENDENT_MODELED_LEDGER_READBACK'
+                require(v['reference_role']==('SAME_PROCESS_TOY_REFERENCE' if _public_demo(reg) else 'REFERENCE_ORIGINAL_EFFECTS') and
+                        v['net_role']==('SAME_PROCESS_TOY_MODELED_NET' if _public_demo(reg) else 'INDEPENDENT_MODELED_LEDGER_READBACK')
                         and dig(v['reference_witness_sha256']) and dig(v['net_witness_sha256'])
                         and v['reference_witness_sha256']!=v['net_witness_sha256'],'DISTINCT_ECONOMIC_WITNESSES')
                 reference=ref_cash+sum(units(v['marks'][i],'MARK_PRICE')*q for i,q in pos.items())
@@ -418,4 +424,5 @@ def evaluate(frozen,projected_bytes):
                  and all(n==0 for st,n in v['cost_counts'].items() if st!='COMPLETE') for v in metrics.values()),
              'frequency':None,'variance':None,'inferential_uncertainty':None,'p_value':None,
              'authority':'NONE','source_admission':'NOT_GRANTED','investment_inference':'NOT_EVALUATED'}
+    if _public_demo(reg):payload['economic_assertion_scope']='SAME_PROCESS_TOY_NOT_INDEPENDENT_CUSTODY'
     return {**payload,'receipt_sha256':H(payload)}
