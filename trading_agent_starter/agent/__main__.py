@@ -41,10 +41,19 @@ def main():
     demo_risk = sub.add_parser("public-synthetic-risk-demo", help="Fixed invented risk and measurement demo; no broker")
     demo_risk.add_argument("--output", required=True)
     demo_risk.add_argument("--mode", choices=("baseline","stale","halt"), required=True)
+    availability = sub.add_parser("public-availability-position-demo", help="Fixed invented position/economic role separation")
+    availability.add_argument("--output", required=True)
+    availability.add_argument("--mode", choices=("complete","source-gap","cost-gap","effect-gap"), required=True)
     args = parser.parse_args()
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     output = Path(args.output or f"runs/{args.command}_{stamp}")
     try:
+        if args.command == "public-availability-position-demo":
+            from .public_availability_position_demo import run
+            result=run(output,args.mode)
+            print(json.dumps(result,sort_keys=True,allow_nan=False))
+            return 0
+
         if args.command == "public-synthetic-risk-demo":
             from .public_synthetic_risk_demo import run
             result=run(output,args.mode)
