@@ -279,4 +279,36 @@ class TechnicalProjectorTests(unittest.TestCase):
         r,rows=supplied(True);first(rows[2],'M','G2')['effect_disposition']='MISSING_EXIT'
         with self.assertRaises(ValueError):evaluate(r,rows)
 
+    def test_equal_buy_sell_effective_times_refused(self):
+        r,rows=supplied(True)
+        buy=next(e for e in rows[1] if e['method_id']=='M' and e['opportunity_id']=='OP1' and e['kind']=='BUY')
+        sell=next(e for e in rows[1] if e['method_id']=='M' and e['opportunity_id']=='OP1' and e['kind']=='SELL')
+        sell['effective_at']=buy['effective_at']
+        for p in rows[4]:
+            if p['original_cause_id']==sell['effect_id']: p['effective_at']=sell['effective_at']
+        with self.assertRaisesRegex(ValueError,'AMBIGUOUS_MODELED_SIDE_ORDER'):evaluate(r,rows)
+
+    def test_late_original_effect_breaks_causal_closure(self):
+        for variant,reason in (
+            ('posting','POSTING_BEFORE_CAUSE_RECEIPT'),
+            ('census','EFFECT_AFTER_COST_FRONTIER'),
+            ('valuation','EFFECT_AFTER_MARK_FRONTIER'),
+        ):
+            with self.subTest(variant=variant):
+                r,rows=supplied(True)
+                effect=next(e for e in rows[1] if e['method_id']=='M' and e['opportunity_id']=='OP1' and e['kind']=='BUY')
+                effect['receipt_upper']=m.MARKS[2]+4
+                own=[p for p in rows[4] if p['original_cause_id']==effect['effect_id']]
+                if variant=='posting':
+                    q=first(rows[3],'M','G2')
+                    q['complete_receipt_upper']=effect['receipt_upper'];seal_roster(q)
+                    first(rows[2],'M','G2')['mark_receipt_upper']=effect['receipt_upper']
+                elif variant=='census':
+                    rows[4][:]=[p for p in rows[4] if p not in own]
+                else:
+                    for p in own:p['complete_receipt_upper']=effect['receipt_upper']
+                    q=first(rows[3],'M','G2')
+                    q['complete_receipt_upper']=effect['receipt_upper'];seal_roster(q)
+                with self.assertRaisesRegex(ValueError,reason):evaluate(r,rows)
+
 if __name__=='__main__':unittest.main()
