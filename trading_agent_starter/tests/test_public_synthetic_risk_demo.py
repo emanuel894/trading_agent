@@ -1,3 +1,4 @@
+from contextlib import closing
 import unittest,tempfile,sqlite3
 from pathlib import Path
 from agent import public_synthetic_risk_demo as s
@@ -22,7 +23,7 @@ class PublicSyntheticRiskTests(unittest.TestCase):
             self.assertEqual([r['measurement']['receipt']['methods'][x]['net_equity_series'][-1] for x in ('M','R','CASH')],['1201.3804','1202.3842','1199.85'])
             self.assertFalse(r['measurement']['receipt']['common_decision_evidence_complete'])
             self.assertTrue(r['measurement']['receipt']['common_supplied_valuation_evidence_complete'])
-            with sqlite3.connect(str(out/'shadow.sqlite')) as db:
+            with closing(sqlite3.connect(str(out/'shadow.sqlite'))) as db:
                 self.assertEqual(db.execute('select status,count(*) from intents group by status').fetchall(),[('SHADOW_ONLY',4)])
             self.assertEqual(r['actual_paper'],'HOLD')
     def test_stale_halt_real_veto_precedes_modeled_buy(self):
@@ -39,7 +40,7 @@ class PublicSyntheticRiskTests(unittest.TestCase):
                 self.assertEqual(len(inputs['postings']),9)
                 for x in ('M','R','CASH'):
                     self.assertEqual(r['measurement']['receipt']['methods'][x]['net_equity_series'][-1],'1199.85')
-                with sqlite3.connect(str(out/'shadow.sqlite')) as db:
+                with closing(sqlite3.connect(str(out/'shadow.sqlite'))) as db:
                     self.assertEqual(db.execute('select count(*) from intents').fetchone()[0],0)
     def test_public_toy_roles_cannot_claim_legacy_independence(self):
         import copy
