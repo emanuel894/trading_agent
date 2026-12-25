@@ -18,7 +18,7 @@ is needed for these commands.
 ```sh
 git clone https://github.com/emanuel894/trading_agent.git
 cd trading_agent/trading_agent_starter
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests -p test_foundation.py -v
 python -m agent demo --output runs/first-demo
 ```
 
@@ -26,11 +26,12 @@ On Windows, use `py -3.13` instead of `python` if needed. On macOS/Linux, use
 `python3` if that is your interpreter command. A virtual environment is optional
 for this standard-library-only starter.
 
-Expected: **21 starter tests pass**, then the demo reports **300 synthetic daily
+Expected: **21 starter smoke tests pass**, then the demo reports **300 synthetic daily
 bars**, writes `runs/first-demo/research_report.json`, and states that no broker
 orders were sent and no model was trained or promoted. See the
 [walkthrough and limitations](docs/OFFLINE_QUICKSTART.md). The generated report is
 an artificial-data integration artifact, not an investment result.
+The broader integration suite has separate dependencies and is checked by the Foundation workflow.
 
 ## What is available where?
 

@@ -1,8 +1,9 @@
 # Offline starter walkthrough
 
-This example runs the code already on `main`; it does not install or integrate
-the advanced research branches. It is useful for checking the replay/risk/ledger
-foundation and for reporting reproducible setup problems.
+This example exercises the starter replay/risk/ledger path without invoking
+advanced research or broker diagnostics. It is useful for reporting reproducible
+setup problems. The separate Foundation workflow installs dependencies for the
+broader integration suite.
 
 ## Run
 
@@ -10,7 +11,7 @@ From a fresh clone, with Python 3.13 on your PATH:
 
 ```sh
 cd trading_agent_starter
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests -p test_foundation.py -v
 python -m agent demo --output runs/first-demo
 ```
 
@@ -20,7 +21,7 @@ those are separate broker diagnostics with additional setup.
 
 ## What success looks like
 
-The starter test suite reports 21 tests and `OK`. The demo prints a synthetic-data
+The starter smoke tests report 21 tests and `OK`. The demo prints a synthetic-data
 warning, `Processed 300 daily bars; report: runs/first-demo/research_report.json`
 (path separators may differ), and:
 
