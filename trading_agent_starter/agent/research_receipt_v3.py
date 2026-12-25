@@ -345,10 +345,12 @@ def _pair(measurements,series,initial,grid_ids,stats):
     result['descriptive_variance_status']='COMPUTED_DESCRIPTIVE_ONLY';return result
 
 
-def evaluate(frozen,supplied_decisions,supplied_valuations):
-    reg=_registry(frozen)
-    _require(type(supplied_decisions) is list and len(supplied_decisions)<=4*MAX_DECISIONS,'DECISION_LIMIT')
-    _require(type(supplied_valuations) is list and len(supplied_valuations)<=4*MAX_GRID,'VALUATION_LIMIT')
+def _validated_rows(reg,supplied_decisions,supplied_valuations,labels):
+    # Private helper. Only the two separately validated fixed registries call it.
+    _require(labels in (LABELS,('M','R','CASH')) and
+             tuple(a['label'] for a in reg['arms'])==labels,'INTERNAL_REGISTRY_LABELS')
+    _require(type(supplied_decisions) is list and len(supplied_decisions)<=len(labels)*MAX_DECISIONS,'DECISION_LIMIT')
+    _require(type(supplied_valuations) is list and len(supplied_valuations)<=len(labels)*MAX_GRID,'VALUATION_LIMIT')
     arms={a['label']:a for a in reg['arms']}
     roster={r['id']:r['cut_utc_ns'] for r in reg['decision_roster']}
     grid={};previous=reg['initial_mark_utc_ns']
@@ -360,13 +362,19 @@ def evaluate(frozen,supplied_decisions,supplied_valuations):
         _require(type(row['arm']) is str and type(row['opportunity_id']) is str,'DECISION_SCHEMA')
         key=(row['arm'],row['opportunity_id']);_require(key not in decision_rows,'DUPLICATE_DECISION')
         decision_rows[key]=_decision(row,arms,roster)
-    _require(set(decision_rows)=={(a,o) for a in LABELS for o in roster},'DECISION_ROSTER_MISMATCH')
+    _require(set(decision_rows)=={(a,o) for a in labels for o in roster},'DECISION_ROSTER_MISMATCH')
     for row in supplied_valuations:
         _object(row,_MARK_KEYS,'VALUATION_SCHEMA')
         _require(type(row['arm']) is str and type(row['grid_id']) is str,'VALUATION_SCHEMA')
         key=(row['arm'],row['grid_id']);_require(key not in value_rows,'DUPLICATE_VALUATION')
         value_rows[key]=_valuation(row,arms,grid,posting_ids)
-    _require(set(value_rows)=={(a,g) for a in LABELS for g in grid},'VALUATION_ROSTER_MISMATCH')
+    _require(set(value_rows)=={(a,g) for a in labels for g in grid},'VALUATION_ROSTER_MISMATCH')
+    return roster,grid,decision_rows,value_rows
+
+
+def evaluate(frozen,supplied_decisions,supplied_valuations):
+    reg=_registry(frozen)
+    roster,grid,decision_rows,value_rows=_validated_rows(reg,supplied_decisions,supplied_valuations,LABELS)
     initial=_units(reg['initial_equity'],'INITIAL_EQUITY');stats=reg['statistics'];coverage={};metrics={};series={}
     for arm in LABELS:
         rows=[decision_rows[(arm,op)] for op in roster]
