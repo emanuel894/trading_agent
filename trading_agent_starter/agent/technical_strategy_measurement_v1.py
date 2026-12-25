@@ -195,6 +195,7 @@ def cost_project(roster,postings,expected,reg,arm,g,previous,mark,cut,global_ids
                 roster['independent_roster_sha256']==H({k:v for k,v in roster.items() if k!='independent_roster_sha256'}),'COST_CLOSURE')
         require((mark<=upper<cut) if status=='COMPLETE' else upper>=cut,'COST_CLOSURE_CLOCK')
         require(keys==set(expected),'COST_CENSUS_NOT_FULL')
+        require(all(record[6]<=upper for record in expected.values()),'EFFECT_AFTER_COST_FRONTIER')
     else:
         require(all(roster[k] is None for k in ('closed_frontier_id','original_edition_id','independent_roster_sha256','complete_receipt_upper')),'UNQUALIFIED_CLOSURE')
     require(type(postings) is list and len(postings)<=c.MAX_COSTS_PER_ROW,'POSTING_LIMIT')
@@ -210,12 +211,13 @@ def cost_project(roster,postings,expected,reg,arm,g,previous,mark,cut,global_ids
         require(ident(p['posting_id']) and p['posting_id'] not in global_ids,'DUPLICATE_COST_ID')
         require(key not in global_keys,'DUPLICATE_ECONOMIC_COST')
         global_ids.add(p['posting_id']);global_keys.add(key);received.add(key)
-        cause,kind,allocation,amount,at,cause_edition=expected[key]
+        cause,kind,allocation,amount,at,cause_edition,cause_receipt_upper=expected[key]
         require((p['original_cause_id'],p['kind'],p['allocation'],p['cause_edition_id'])==(cause,kind,allocation,cause_edition)
                 and units(p['amount'],'COST_AMOUNT')==amount,'POSTING_CAUSE_AMOUNT')
         require(p['revision_of'] is None and ident(p['edition_id']) and clock(p['effective_at']) and
                 p['effective_at']==at and previous<at<=mark and clock(p['complete_receipt_upper']) and
                 at<=p['complete_receipt_upper']<cut,'POSTING_CLOCK_EDITION')
+        require(cause_receipt_upper<=p['complete_receipt_upper'],'POSTING_BEFORE_CAUSE_RECEIPT')
         if status=='COMPLETE':require(p['complete_receipt_upper']<=upper,'POSTING_AFTER_FRONTIER')
         out.append({'id':p['posting_id'],'kind':kind,'amount':money(amount),'effective_at_utc_ns':at,
                     'complete_receipt_upper_utc_ns':p['complete_receipt_upper'],'edition_id':p['edition_id'],'revision_of':None})
@@ -253,7 +255,7 @@ def project_technical_v1(frozen,supplied_decision_records,supplied_effect_record
         s,keys=effect_check(e,reg,arms[m],decisions[(m,op)],seen);slot=(m,'G'+str(s));effects[slot].append(e)
         for key,cause,kind,allocation,amount in keys:
             require(key not in census[slot],'DUPLICATE_EFFECT_COST')
-            census[slot][key]=(cause,kind,allocation,amount,e['effective_at'],e['edition_id'])
+            census[slot][key]=(cause,kind,allocation,amount,e['effective_at'],e['edition_id'],e['receipt_upper'])
     require(type(supplied_original_postings) is list and len(supplied_original_postings)<=27*c.MAX_COSTS_PER_ROW,'POSTING_LIMIT')
     posts={slot:[] for slot in g_slots}
     for p in supplied_original_postings:
@@ -263,7 +265,7 @@ def project_technical_v1(frozen,supplied_decision_records,supplied_effect_record
     for m in LABELS:
         arm=arms[m];ref_cash=INITIAL;modeled_cash=INITIAL;pos={};effect_ids=[];cost_sum=0
         prefix=True;effect_prefix=True;prior_unresolved=False
-        prior_nav=INITIAL;prior_nav_cut=0
+        prior_nav=INITIAL;prior_nav_cut=0;effect_receipt_frontier=0
         for s,mark in enumerate(MARKS):
             g='G'+str(s);slot=(m,g);previous=0 if s==0 else MARKS[s-1];cut=mark+5
             v=vals[slot]
@@ -290,7 +292,10 @@ def project_technical_v1(frozen,supplied_decision_records,supplied_effect_record
                     effect_prefix=False
             else:require(not es and v['effect_disposition']=='NO_OP','EFFECT_OUTSIDE_OP')
             if op:
-                sides=[e['kind'] for e in es if e['kind']!='DATA']
+                side_effects=[e for e in es if e['kind']!='DATA']
+                require(all(a['effective_at']<b['effective_at'] for a,b in zip(side_effects,side_effects[1:])),
+                        'AMBIGUOUS_MODELED_SIDE_ORDER')
+                sides=[e['kind'] for e in side_effects]
                 disposition=v['effect_disposition']
                 allowed={'NO_EFFECT':[], 'LATER_PRICE_REFUSED':[], 'MISSING_ENTRY':[],
                          'MISSING_EXIT':['BUY'], 'COMPLETE_ROUNDTRIP':['BUY','SELL'],
@@ -317,6 +322,7 @@ def project_technical_v1(frozen,supplied_decision_records,supplied_effect_record
             local_sides=set()
             for e in es:
                 effect_ids.append(e['effect_id'])
+                effect_receipt_frontier=max(effect_receipt_frontier,e['receipt_upper'])
                 if e['kind']=='DATA':modeled_cash-=DATA;continue
                 require(e['kind'] not in local_sides,'DUPLICATE_OP_SIDE');local_sides.add(e['kind'])
                 i=e['id'];r=units(e['reference_price'],'REFERENCE');actual=units(e['modeled_price'],'MODELED')
@@ -340,6 +346,7 @@ def project_technical_v1(frozen,supplied_decision_records,supplied_effect_record
             gross=None;position_hash=None;reason=creason
             if status=='MARKED':
                 require(clock(upper) and mark<=upper<cut and ident(edition),'MARK_CUTOFF')
+                require(effect_receipt_frontier<=upper,'EFFECT_AFTER_MARK_FRONTIER')
                 require(all(x is not None and units(x,'MARK_PRICE')>0 for x in v['marks'].values()),'MARK_PRICE')
                 require(v['reference_role']=='REFERENCE_ORIGINAL_EFFECTS' and v['net_role']=='INDEPENDENT_MODELED_LEDGER_READBACK'
                         and dig(v['reference_witness_sha256']) and dig(v['net_witness_sha256'])
