@@ -95,13 +95,22 @@ class AlpacaPaperAdapter:
         data_client=None,
         quote_request_factory: Callable[[Sequence[str]], object] | None = None,
         open_orders_request_factory: Callable[[], object] | None = None,
+        require_injected: bool = False,
     ):
+        injected = (trading_client, data_client, quote_request_factory, open_orders_request_factory)
+        if (require_injected or any(value is not None for value in injected)) and any(
+            value is None for value in injected
+        ):
+            raise ValueError("Injected-only probe requires all four dependencies.")
         self.config = config
-        self._trading = trading_client or self._build_trading_client(config)
-        self._data = data_client or self._build_data_client(config)
-        self._quote_request_factory = quote_request_factory or self._build_quote_request
+        self._trading = self._build_trading_client(config) if trading_client is None else trading_client
+        self._data = self._build_data_client(config) if data_client is None else data_client
+        self._quote_request_factory = (
+            self._build_quote_request if quote_request_factory is None else quote_request_factory
+        )
         self._open_orders_request_factory = (
-            open_orders_request_factory or self._build_open_orders_request
+            self._build_open_orders_request
+            if open_orders_request_factory is None else open_orders_request_factory
         )
 
     @property

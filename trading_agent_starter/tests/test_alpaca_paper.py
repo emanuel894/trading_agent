@@ -114,5 +114,79 @@ class AlpacaProbeTests(unittest.TestCase):
             adapter.probe([])
 
 
+class InjectionBoundaryTests(unittest.TestCase):
+    def setUp(self):
+        self.config = AlpacaPaperConfig("fixture", "fixture")
+        self.builder_patches = (
+            patch.object(AlpacaPaperAdapter, "_build_trading_client", side_effect=AssertionError("REAL_BUILDER_USED")),
+            patch.object(AlpacaPaperAdapter, "_build_data_client", side_effect=AssertionError("REAL_BUILDER_USED")),
+            patch.object(AlpacaPaperAdapter, "_build_quote_request", side_effect=AssertionError("REAL_FACTORY_USED")),
+            patch.object(AlpacaPaperAdapter, "_build_open_orders_request", side_effect=AssertionError("REAL_FACTORY_USED")),
+        )
+        for builder in self.builder_patches:
+            builder.start()
+            self.addCleanup(builder.stop)
+
+    def dependencies(self):
+        return {
+            "trading_client": FakeTradingClient(),
+            "data_client": FakeDataClient(),
+            "quote_request_factory": lambda symbols: tuple(symbols),
+            "open_orders_request_factory": lambda: "OPEN",
+        }
+
+    def test_falsey_injected_dependencies_are_preserved(self):
+        class FalseyTrading(FakeTradingClient):
+            def __bool__(self):
+                return False
+
+        class FalseyData(FakeDataClient):
+            def __bool__(self):
+                return False
+
+        class FalseyFactory:
+            def __init__(self, fn):
+                self.fn = fn
+
+            def __bool__(self):
+                return False
+
+            def __call__(self, *args):
+                return self.fn(*args)
+
+        dependencies = {
+            "trading_client": FalseyTrading(),
+            "data_client": FalseyData(),
+            "quote_request_factory": FalseyFactory(lambda symbols: tuple(symbols)),
+            "open_orders_request_factory": FalseyFactory(lambda: "OPEN"),
+        }
+        adapter = AlpacaPaperAdapter(self.config, **dependencies)
+        self.assertIs(adapter._trading, dependencies["trading_client"])
+        self.assertIs(adapter._data, dependencies["data_client"])
+        self.assertIs(adapter._quote_request_factory, dependencies["quote_request_factory"])
+        self.assertIs(adapter._open_orders_request_factory, dependencies["open_orders_request_factory"])
+        self.assertEqual(probe_to_dict(adapter.probe(["SPY"]))["status"], "READ_ONLY_CHECK_PASSED")
+
+    def test_each_partial_injection_refuses_before_any_builder(self):
+        for missing in self.dependencies():
+            with self.subTest(missing=missing):
+                dependencies = self.dependencies()
+                dependencies[missing] = None
+                with self.assertRaisesRegex(ValueError, "four dependencies"):
+                    AlpacaPaperAdapter(self.config, **dependencies)
+
+    def test_explicit_injected_only_rejects_each_missing_dependency(self):
+        for missing in self.dependencies():
+            with self.subTest(missing=missing):
+                dependencies = self.dependencies()
+                dependencies[missing] = None
+                with self.assertRaisesRegex(ValueError, "four dependencies"):
+                    AlpacaPaperAdapter(self.config, require_injected=True, **dependencies)
+
+    def test_strict_mode_without_any_injection_refuses(self):
+        with self.assertRaisesRegex(ValueError, "four dependencies"):
+            AlpacaPaperAdapter(self.config, require_injected=True)
+
+
 if __name__ == "__main__":
     unittest.main()
