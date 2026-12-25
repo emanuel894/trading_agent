@@ -34,10 +34,20 @@ def main():
     shadow = sub.add_parser("shadow-fixture", help="Exercise synthetic risk and ledger restart")
     shadow.add_argument("--output", required=True)
     shadow.add_argument("--phase", choices=("initial", "restart"), required=True)
+    lifecycle = sub.add_parser("paper-lifecycle-fixture", help="Replay fixed invented DEMO lifecycle only")
+    lifecycle.add_argument("--output", required=True)
+    lifecycle.add_argument("--phase", choices=("initial", "buy-fills", "buy-terminal",
+                                                "sell-fills", "flat-unresolved"), required=True)
     args = parser.parse_args()
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     output = Path(args.output or f"runs/{args.command}_{stamp}")
     try:
+        if args.command == "paper-lifecycle-fixture":
+            from .paper_lifecycle_fixture import run_fixture
+
+            print(json.dumps(run_fixture(output, args.phase), allow_nan=False))
+            return 0
+
         if args.command == "shadow-fixture":
             from .offline_shadow import run_fixture
 
